@@ -57,6 +57,8 @@
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/static_transform_broadcaster.hpp>
 #include <tf2_ros/transform_listener.hpp>
+#include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "rclcpp_lifecycle/lifecycle_publisher.hpp"
 
 namespace robot_localization
 {
@@ -68,7 +70,8 @@ namespace robot_localization
 /// \return Transform from ECEF (earth) frame to local ENU frame
 tf2::Transform computeEarthToCartesian(double lat0_deg, double lon0_deg, double h0_m);
 
-class NavSatTransform : public rclcpp::Node {
+class NavSatTransform : public rclcpp_lifecycle::LifecycleNode
+{
 public:
   /**
    * @brief Constructor
@@ -78,7 +81,49 @@ public:
   /**
    * @brief Destructor
    */
-  ~NavSatTransform();
+  ~NavSatTransform() override;
+
+  //! @brief Lifecycle transition callback for Configuring state
+  //!
+  //! Loads parameters and prepares the filter for activation
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_configure(const rclcpp_lifecycle::State &)override;
+
+  //! @brief Lifecycle transition callback for Activating state
+  //!
+  //! Creates publishers, subscribers, services, and starts the filter timer
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_activate(const rclcpp_lifecycle::State &)override;
+
+  //! @brief Lifecycle transition callback for Deactivating state
+  //!
+  //! Stops the filter timer and deactivates publishers
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_deactivate(const rclcpp_lifecycle::State &)override;
+
+  //! @brief Lifecycle transition callback for CleaningUp state
+  //!
+  //! Cleans up resources and resets the filter
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_cleanup(const rclcpp_lifecycle::State &)override;
+
+  //! @brief Lifecycle transition callback for ShuttingDown state
+  //!
+  //! Performs final cleanup before node shutdown
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_shutdown(const rclcpp_lifecycle::State &)override;
+
+  //! @brief Lifecycle transition callback for any error
+  //!
+  //! Performs cleanup in case of error
+  //!
+  rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
+  on_error(const rclcpp_lifecycle::State &)override;
 
 private:
   /**
@@ -279,7 +324,7 @@ private:
   /**
    * @brief Navsatfix publisher
    */
-  rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr filtered_gps_pub_;
+  rclcpp_lifecycle::LifecyclePublisher<sensor_msgs::msg::NavSatFix>::SharedPtr filtered_gps_pub_;
 
   /**
    * @brief The frame_id of the GPS message (specifies mounting location)
@@ -289,7 +334,7 @@ private:
   /**
    * @brief GPS odometry publisher
    */
-  rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr gps_odom_pub_;
+  rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Odometry>::SharedPtr gps_odom_pub_;
 
   /**
    * @brief GPS Subscription
@@ -460,7 +505,7 @@ private:
   /**
    * @brief Used for publishing static transforms
    */
-  tf2_ros::StaticTransformBroadcaster tf_broadcaster_;
+  std::unique_ptr<tf2_ros::StaticTransformBroadcaster> tf_broadcaster_;
 
   /**
    * @brief UTM's meridian convergence
