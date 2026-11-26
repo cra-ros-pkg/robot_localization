@@ -2,6 +2,14 @@
 Changelog for package robot_localization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Migrate NavSatTransform to LifecycleNode (`#962 <https://github.com/cra-ros-pkg/robot_localization/issues/962>`_).
+
+  * Implemented on_configure, on_activate, on_deactivate, on_cleanup, on_shutdown and on_error.
+  * Updated launch files with an `autostart` argument for managed state control.
+  * Added GTests for the navsat_transform lifecycle state machine.
+
 4.0.0 (2026-11-02)
 ------------------
 * Implement Lifecycle Node Support for EKF and UKF nodes (`#958 <https://github.com/cra-ros-pkg/robot_localization/issues/958>`_).
