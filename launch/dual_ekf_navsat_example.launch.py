@@ -30,7 +30,7 @@ def generate_launch_description():
 
     autostart_arg = DeclareLaunchArgument(
         'autostart',
-        default_value='false',
+        default_value='true',
         description='Automatically configure and activate the dual-EKF stack. Set to false for managed lifecycle control.')
     namespace_arg = DeclareLaunchArgument(
         'namespace',
