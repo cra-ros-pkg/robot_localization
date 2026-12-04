@@ -296,6 +296,12 @@ if(BUILD_TESTING)
   ament_add_gtest(test_navsat_conversions test/test_navsat_conversions.cpp)
   target_link_libraries(test_navsat_conversions ${library_name})
 
+  #### NAVSAT TRANSFORM TESTS ####
+  find_package(rosgraph_msgs REQUIRED)
+  ament_add_gtest(test_navsat_transform_time_jump test/test_navsat_transform_time_jump.cpp)
+  target_link_libraries(test_navsat_transform_time_jump ${library_name})
+  ament_target_dependencies(test_navsat_transform_time_jump rosgraph_msgs)
+
   ament_add_gtest_executable(test_ros_robot_localization_listener
                   test/test_ros_robot_localization_listener.cpp)
   target_link_libraries(test_ros_robot_localization_listener ${library_name})

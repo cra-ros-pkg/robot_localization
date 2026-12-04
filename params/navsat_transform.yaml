@@ -22,6 +22,10 @@ navsat_transform_node:
 # If this is true, the altitude is set to 0 in the output odometry message. Defaults to false.
         zero_altitude: false
 
+# If this is true, the node resets when ROS time jumps back, e.g., when a bag is played in a loop, and computes the
+# transform again from the next messages. Defaults to false.
+        reset_on_time_jump: false
+
 # If this is true, the transform world_frame->utm transform is broadcast for use by other nodes. Defaults to false.
         broadcast_utm_transform: false
 
