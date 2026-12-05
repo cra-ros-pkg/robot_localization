@@ -80,6 +80,8 @@ NavSatTransform::NavSatTransform(const rclcpp::NodeOptions & options)
   odom_update_time_(0, 0, RCL_ROS_TIME),
   odom_updated_(false),
   publish_gps_(false),
+  reset_on_time_jump_(false),
+  time_jumped_back_(false),
   transform_good_(false),
   transform_timeout_(0ns),
   use_local_cartesian_(false),
@@ -115,6 +117,7 @@ NavSatTransform::NavSatTransform(const rclcpp::NodeOptions & options)
   frequency = this->declare_parameter("frequency", frequency);
   delay = this->declare_parameter("delay", delay);
   transform_timeout = this->declare_parameter("transform_timeout", transform_timeout);
+  reset_on_time_jump_ = this->declare_parameter("reset_on_time_jump", reset_on_time_jump_);
 
   transform_timeout_ = tf2::durationFromSec(transform_timeout);
 
@@ -153,6 +156,16 @@ NavSatTransform::NavSatTransform(const rclcpp::NodeOptions & options)
 
   parameters_callback_handle_ = this->add_on_set_parameters_callback(
     std::bind(&NavSatTransform::parametersCallback, this, std::placeholders::_1));
+
+  if (reset_on_time_jump_) {
+    // Only jumps back in time are of interest, as when a bag is played in a loop
+    rcl_jump_threshold_t jump_threshold;
+    jump_threshold.on_clock_change = false;
+    jump_threshold.min_forward.nanoseconds = 0;
+    jump_threshold.min_backward.nanoseconds = -1;
+    jump_handler_ = this->get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t &) {time_jumped_back_ = true;}, jump_threshold);
+  }
 
   datum_srv_ = this->create_service<robot_localization::srv::SetDatum>(
     "datum", std::bind(&NavSatTransform::datumCallback, this, _1, _2));
@@ -242,6 +255,8 @@ NavSatTransform::~NavSatTransform() {}
 
 void NavSatTransform::transformCallback()
 {
+  checkTimeJump();
+
   if (!transform_good_) {
     computeTransform();
   } else {
@@ -733,6 +748,8 @@ void NavSatTransform::getRobotOriginWorldPose(
 void NavSatTransform::gpsFixCallback(
   const sensor_msgs::msg::NavSatFix::SharedPtr msg)
 {
+  checkTimeJump();
+
   gps_frame_id_ = msg->header.frame_id;
 
   if (gps_frame_id_.empty()) {
@@ -850,6 +867,8 @@ void NavSatTransform::imuCallback(const sensor_msgs::msg::Imu::SharedPtr msg)
 void NavSatTransform::odomCallback(
   const nav_msgs::msg::Odometry::SharedPtr msg)
 {
+  checkTimeJump();
+
   world_frame_id_ = msg->header.frame_id;
   base_link_frame_id_ = msg->child_frame_id;
 
@@ -1048,6 +1067,41 @@ void NavSatTransform::setTransformOdometry(
       std::make_shared<sensor_msgs::msg::Imu>(imu);
     imuCallback(imuPtr);
   }
+}
+
+void NavSatTransform::checkTimeJump()
+{
+  if (time_jumped_back_.exchange(false)) {
+    RCLCPP_WARN(this->get_logger(), "Detected jump back in time. Resetting navsat_transform_node.");
+    reset();
+  }
+}
+
+void NavSatTransform::reset()
+{
+  transform_good_ = false;
+  has_transform_gps_ = false;
+  has_transform_imu_ = false;
+  has_transform_odom_ = false;
+  gps_updated_ = false;
+  odom_updated_ = false;
+  gps_update_time_ = rclcpp::Time(0, 0, RCL_ROS_TIME);
+  odom_update_time_ = rclcpp::Time(0, 0, RCL_ROS_TIME);
+
+  latest_cartesian_pose_.setIdentity();
+  latest_cartesian_covariance_.setZero();
+  latest_world_pose_.setIdentity();
+  latest_odom_covariance_.setZero();
+
+  transform_orientation_ = tf2::Quaternion::getIdentity();
+  transform_cartesian_pose_.setIdentity();
+  transform_world_pose_.setIdentity();
+  cartesian_world_transform_.setIdentity();
+  cartesian_world_trans_inverse_.setIdentity();
+
+  // The UTM zone, the meridian convergence and the local Cartesian origin are
+  // computed again along with the transform, from the next GPS fix or from the
+  // manual datum.
 }
 
 rcl_interfaces::msg::SetParametersResult NavSatTransform::parametersCallback(

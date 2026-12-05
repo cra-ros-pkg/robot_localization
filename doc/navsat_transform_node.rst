@@ -56,6 +56,10 @@ Note that for the transform to be published ``broadcast_utm_transform`` also has
 ^^^^^^^^^^^^^^^^^^
 This parameter specifies how long we would like to wait if a transformation is not available yet. Defaults to 0 if not set. The value 0 means we just get us the latest available (see ``tf2`` implementation) transform.
 
+~reset_on_time_jump
+^^^^^^^^^^^^^^^^^^^
+If set to *true* and ROS time jumps back, e.g., when a bag is played in a loop with ``use_sim_time`` set to *true*, the node resets to its uninitialized state: the transform is computed again from the next GPS, IMU and odometry messages. The manual datum, if one was set, is kept. Defaults to *false*.
+
 Subscribed Topics
 =================
 * ``imu/data`` A `sensor_msgs/Imu <http://docs.ros.org/api/sensor_msgs/html/msg/Imu.html>`_ message with orientation data

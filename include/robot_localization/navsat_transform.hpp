@@ -32,6 +32,7 @@
 #ifndef ROBOT_LOCALIZATION__NAVSAT_TRANSFORM_HPP_
 #define ROBOT_LOCALIZATION__NAVSAT_TRANSFORM_HPP_
 
+#include <atomic>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -219,6 +220,22 @@ private:
   void setManualDatum();
 
   /**
+   * @brief Resets the node if a jump back in time was detected
+   *
+   * The jump is detected by a clock jump callback, which may run in another
+   * thread, so the reset itself is done here, from the node's own callbacks.
+   */
+  void checkTimeJump();
+
+  /**
+   * @brief Resets the node to its uninitialized state
+   *
+   * The transform is computed again from the next GPS, IMU and odometry
+   * messages. Parameters and the manual datum, if any, are kept.
+   */
+  void reset();
+
+  /**
    * @brief Frame ID of the robot's body frame
    *
    * This is needed for obtaining transforms from the robot's body frame to the
@@ -380,6 +397,22 @@ private:
    * @brief Whether or not we publish filtered GPS messages
    */
   bool publish_gps_;
+
+  /**
+   * @brief Whether to reset the node when ROS time jumps back, e.g., when a
+   * bag is played in a loop
+   */
+  bool reset_on_time_jump_;
+
+  /**
+   * @brief Set by the clock jump callback when ROS time jumps back
+   */
+  std::atomic<bool> time_jumped_back_;
+
+  /**
+   * @brief Handle of the clock jump callback
+   */
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
 
   /**
    * @brief Transform buffer for managing coordinate transforms
