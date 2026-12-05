@@ -142,23 +142,12 @@ protected:
     const rclcpp::Time first_stamp(clock_ns_.load(), RCL_ROS_TIME);
     rclcpp::Time last_stamp = first_stamp;
 
-    // GPS odometry stamped outside of the fixes published here is older, possibly from before
-    // a jump back in time
-    auto received = [&]() {
-      if (gps_odom_) {
-        const rclcpp::Time stamp(gps_odom_->header.stamp, RCL_ROS_TIME);
-        if (stamp >= first_stamp && stamp <= last_stamp) {
-          return true;
-        }
-        gps_odom_.reset();
-      }
-      return false;
-    };
-
     gps_odom_.reset();
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (!received() && std::chrono::steady_clock::now() < deadline) {
+    while (!receivedGpsOdometry(first_stamp, last_stamp) &&
+      std::chrono::steady_clock::now() < deadline)
+    {
       const rclcpp::Time now(clock_ns_.load(), RCL_ROS_TIME);
       last_stamp = now;
 
@@ -189,6 +178,20 @@ protected:
     }
     EXPECT_NEAR(gps_odom_->pose.pose.position.y, 0.0, 0.1);
     return gps_odom_->pose.pose.position.x;
+  }
+
+  // GPS odometry stamped outside of the fixes published since first_stamp is older, possibly
+  // from before a jump back in time, and is dropped
+  bool receivedGpsOdometry(const rclcpp::Time & first_stamp, const rclcpp::Time & last_stamp)
+  {
+    if (gps_odom_) {
+      const rclcpp::Time stamp(gps_odom_->header.stamp, RCL_ROS_TIME);
+      if (stamp >= first_stamp && stamp <= last_stamp) {
+        return true;
+      }
+      gps_odom_.reset();
+    }
+    return false;
   }
 
   // Lets the first fix define the datum, then moves the GPS 10 m east and jumps back in time
