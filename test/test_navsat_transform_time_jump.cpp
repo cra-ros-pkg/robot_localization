@@ -78,6 +78,7 @@ protected:
     if (clock_thread_.joinable()) {
       clock_thread_.join();
     }
+    jump_handler_.reset();
     executor_.reset();
     navsat_node_.reset();
     test_node_.reset();
@@ -110,6 +111,14 @@ protected:
       });
     navsat_node_ = std::make_shared<robot_localization::NavSatTransform>(options);
 
+    // Registered after the node's own jump callback, so it runs after it
+    rcl_jump_threshold_t jump_threshold;
+    jump_threshold.on_clock_change = false;
+    jump_threshold.min_forward.nanoseconds = 0;
+    jump_threshold.min_backward.nanoseconds = -1;
+    jump_handler_ = navsat_node_->get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t &) {node_jumped_back_ = true;}, jump_threshold);
+
     odom_pub_ = test_node_->create_publisher<nav_msgs::msg::Odometry>("odometry/filtered", 10);
     gps_pub_ = test_node_->create_publisher<sensor_msgs::msg::NavSatFix>("gps/fix", 10);
     gps_odom_sub_ = test_node_->create_subscription<nav_msgs::msg::Odometry>(
@@ -132,6 +141,17 @@ protected:
   void setClock(double seconds)
   {
     clock_ns_ = static_cast<int64_t>(seconds * kNanosecondsPerSecond);
+  }
+
+  // The node's clock follows /clock in its own thread, so it can lag behind the test. Fixes
+  // stamped after a jump must not be processed while the node's clock is still before it.
+  bool waitUntilNodeJumpedBack()
+  {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!node_jumped_back_ && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return node_jumped_back_;
   }
 
   // Publishes a GPS fix and a robot standing still at the odom origin, facing east, until the
@@ -210,6 +230,7 @@ protected:
 
     // The bag starts over
     setClock(50.0);
+    ASSERT_TRUE(waitUntilNodeJumpedBack());
     x = publishUntilGpsOdometry(kLongitudeEast);
     ASSERT_TRUE(x.has_value());
     EXPECT_NEAR(*x, expected_x_after_jump, 0.1);
@@ -217,10 +238,12 @@ protected:
 
   std::atomic<int64_t> clock_ns_{0};
   std::atomic<bool> stop_clock_{false};
+  std::atomic<bool> node_jumped_back_{false};
   std::thread clock_thread_;
 
   rclcpp::Node::SharedPtr test_node_;
   std::shared_ptr<robot_localization::NavSatTransform> navsat_node_;
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
   std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> executor_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr gps_pub_;
