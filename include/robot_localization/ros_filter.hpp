@@ -323,6 +323,15 @@ public:
     const std::shared_ptr<std_srvs::srv::Empty::Request>,
     const std::shared_ptr<std_srvs::srv::Empty::Response>);
 
+  //! @brief Service callback for disabling filter processing and output
+  //! @param[in] request - N/A
+  //! @param[out] response - N/A
+  //! @return true if the filter was disabled
+  bool disableFilterSrvCallback(
+    const std::shared_ptr<rmw_request_id_t>,
+    const std::shared_ptr<std_srvs::srv::Empty::Request>,
+    const std::shared_ptr<std_srvs::srv::Empty::Response>);
+
   //! @brief Callback method for receiving all twist messages
   //! @param[in] msg - The ROS stamped twist with covariance message to take in.
   //! @param[in] callback_data - Relevant static callback data
@@ -809,6 +818,9 @@ protected:
   //! standard Empty service.
   //!
   rclcpp::Service<std_srvs::srv::Empty>::SharedPtr enable_filter_srv_;
+
+  //! @brief Service that disables filter processing and output
+  rclcpp::Service<std_srvs::srv::Empty>::SharedPtr disable_filter_srv_;
 
   //! @brief Service that resets the filter to its initial state
   //!

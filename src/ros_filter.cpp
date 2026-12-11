@@ -146,6 +146,7 @@ RosFilter<T>::~RosFilter()
   tf_buffer_.reset();
   diagnostic_updater_.reset();
   world_transform_broadcaster_.reset();
+  disable_filter_srv_.reset();
   set_pose_service_.reset();
   freq_diag_.reset();
   accel_pub_.reset();
@@ -238,6 +239,10 @@ void RosFilter<T>::accelerationCallback(
   const CallbackData & callback_data,
   const std::string & target_frame)
 {
+  if (!enabled_) {
+    return;
+  }
+
   // If we've just reset the filter, then we want to ignore any messages
   // that arrive with an older timestamp
   if (last_set_pose_time_ >= msg->header.stamp) {
@@ -332,6 +337,10 @@ template<typename T>
 void RosFilter<T>::controlCallback(
   const geometry_msgs::msg::Twist::SharedPtr msg)
 {
+  if (!enabled_) {
+    return;
+  }
+
   geometry_msgs::msg::TwistStamped::SharedPtr twist_stamped_ptr =
     std::make_shared<geometry_msgs::msg::TwistStamped>();
   twist_stamped_ptr->twist = *msg;
@@ -344,6 +353,10 @@ template<typename T>
 void RosFilter<T>::controlStampedCallback(
   const geometry_msgs::msg::TwistStamped::SharedPtr msg)
 {
+  if (!enabled_) {
+    return;
+  }
+
   if (msg->header.frame_id == base_link_frame_id_ ||
     msg->header.frame_id == "")
   {
@@ -548,6 +561,10 @@ void RosFilter<T>::imuCallback(
   const CallbackData & twist_callback_data,
   const CallbackData & accel_callback_data)
 {
+  if (!enabled_) {
+    return;
+  }
+
   RF_DEBUG(
     "------ RosFilter<T>::imuCallback (" <<
       topic_name << ") ------\n")         // << "IMU message:\n" << *msg);
@@ -1196,6 +1213,16 @@ void RosFilter<T>::loadParams()
     this->create_service<robot_localization::srv::ToggleFilterProcessing>(
     "toggle", std::bind(
       &RosFilter<T>::toggleFilterProcessingCallback, this,
+      std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+
+  // Keep the Clearpath ROS 1 disable/enable service contract. These services,
+  // sensor subscriptions, and the update timer use the node's default
+  // mutually-exclusive callback group, so state transitions and filter updates
+  // remain serialized even when the node is run by a MultiThreadedExecutor.
+  disable_filter_srv_ =
+    this->create_service<std_srvs::srv::Empty>(
+    "disable", std::bind(
+      &RosFilter<T>::disableFilterSrvCallback, this,
       std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
 
   // Init the last measurement time so we don't get a huge initial delta
@@ -1925,6 +1952,10 @@ void RosFilter<T>::odometryCallback(
   const CallbackData & pose_callback_data,
   const CallbackData & twist_callback_data)
 {
+  if (!enabled_) {
+    return;
+  }
+
   // If we've just reset the filter, then we want to ignore any messages
   // that arrive with an older timestamp
   if (last_set_pose_time_ >= msg->header.stamp) {
@@ -1986,6 +2017,10 @@ void RosFilter<T>::poseCallback(
   const CallbackData & callback_data, const std::string & target_frame,
   const std::string & pose_source_frame, const bool imu_data)
 {
+  if (!enabled_) {
+    return;
+  }
+
   const std::string & topic_name = callback_data.topic_name_;
 
   // If we've just reset the filter, then we want to ignore any messages
@@ -2153,6 +2188,8 @@ void RosFilter<T>::periodicUpdate()
 {
   // Wait for the filter to be enabled
   if (!enabled_) {
+    // Drop any data that may have been queued before a disable transition.
+    clearMeasurementQueue();
     RCLCPP_INFO_ONCE(
       get_logger(),
       "Filter is disabled. To enable it call the %s service",
@@ -2363,9 +2400,12 @@ void RosFilter<T>::setPoseCallback(
   filter_state_history_.clear();
   measurement_history_.clear();
 
-  // Also set the last set pose time, so we ignore all messages
-  // that occur before it
-  last_set_pose_time_ = msg->header.stamp;
+  // Ignore sensor callbacks that were queued before the pose reset. Use the
+  // reset arrival time as a lower bound as well as the message stamp, since a
+  // delayed callback may have a stamp newer than an old pose message.
+  last_set_pose_time_ = std::max(
+    rclcpp::Time(msg->header.stamp, this->get_clock()->get_clock_type()),
+    this->now());
 
   // Set the state vector to the reported pose
   Eigen::VectorXd measurement(STATE_SIZE);
@@ -2391,6 +2431,13 @@ void RosFilter<T>::setPoseCallback(
   filter_.setEstimateErrorCovariance(measurement_covariance);
 
   filter_.setLastMeasurementTime(this->now());
+  last_message_times_.clear();
+  latest_control_.setZero();
+  latest_control_time_ = this->now();
+
+  // Clearpath's ROS 1 filter treats set_pose as both a state reset and the
+  // transition out of disabled mode. Keep topic and service behavior aligned.
+  enabled_ = true;
 
   RF_DEBUG("\n------ /RosFilter<T>::setPoseCallback ------\n");
 }
@@ -2429,8 +2476,47 @@ bool RosFilter<T>::enableFilterSrvCallback(
       get_logger(),
       "[%s:] Enabling filter...",
       this->get_name());
+    // A disabled interval must never contribute measurements after resume.
+    clearMeasurementQueue();
+    last_message_times_.clear();
+    last_set_pose_time_ = this->now();
+    latest_control_.setZero();
+    latest_control_time_ = last_set_pose_time_;
     enabled_ = true;
   }
+
+  return true;
+}
+
+template<typename T>
+bool RosFilter<T>::disableFilterSrvCallback(
+  const std::shared_ptr<rmw_request_id_t>,
+  const std::shared_ptr<std_srvs::srv::Empty::Request>,
+  const std::shared_ptr<std_srvs::srv::Empty::Response>)
+{
+  if (!enabled_) {
+    RCLCPP_WARN(
+      get_logger(),
+      "[%s:] Asking for disabling filter service, but the filter was already disabled.",
+      this->get_name());
+    return true;
+  }
+
+  RCLCPP_INFO(get_logger(), "[%s:] Disabling filter...", this->get_name());
+  enabled_ = false;
+
+  // Do not retain sensor data or lag-smoothing state across a disabled period.
+  clearMeasurementQueue();
+  last_message_times_.clear();
+  measurement_history_.clear();
+  filter_state_history_.clear();
+  initial_measurements_.clear();
+  previous_measurements_.clear();
+  previous_measurement_covariances_.clear();
+  if (latest_control_.size() == TWIST_SIZE) {
+    latest_control_.setZero();
+  }
+  latest_control_time_ = this->now();
 
   return true;
 }
@@ -2440,6 +2526,10 @@ void RosFilter<T>::twistCallback(
   const geometry_msgs::msg::TwistWithCovarianceStamped::SharedPtr msg,
   const CallbackData & callback_data, const std::string & target_frame)
 {
+  if (!enabled_) {
+    return;
+  }
+
   const std::string & topic_name = callback_data.topic_name_;
 
   // If we've just reset the filter, then we want to ignore any messages

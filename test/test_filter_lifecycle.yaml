@@ -1,0 +1,24 @@
+test_filter_lifecycle:
+  ros__parameters:
+    frequency: 50.0
+    sensor_timeout: 0.1
+    disabled_at_startup: true
+
+    odom0: /lifecycle/odom
+    odom0_config: [true, false, false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
+
+    odom_frame: odom
+    world_frame: odom
+    base_link_frame: base_link
+    map_frame: map
+    publish_tf: true
+    print_diagnostics: false
+    process_noise_covariance: [0.01, 0.01, 0.01,
+                               0.01, 0.01, 0.01,
+                               0.01, 0.01, 0.01,
+                               0.01, 0.01, 0.01,
+                               0.01, 0.01, 0.01]

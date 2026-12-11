@@ -175,10 +175,24 @@ if(BUILD_TESTING)
   find_package(ament_cmake_lint_cmake REQUIRED)
   find_package(ament_cmake_uncrustify REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
   #### FILTER BASE TESTS ####
   ament_add_gtest(filter_base-test test/test_filter_base.cpp)
   target_link_libraries(filter_base-test ${library_name})
+
+  #### FILTER LIFECYCLE TESTS ####
+  ament_add_gtest_executable(test_filter_lifecycle test/test_filter_lifecycle.cpp)
+  target_link_libraries(test_filter_lifecycle ${library_name})
+  rosidl_get_typesupport_target(cpp_typesupport_target "${PROJECT_NAME}" "rosidl_typesupport_cpp")
+  target_link_libraries(test_filter_lifecycle "${cpp_typesupport_target}")
+  add_dependencies(test_filter_lifecycle ekf_node)
+  ament_add_test(test_filter_lifecycle
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+    TIMEOUT 300
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/test_filter_lifecycle.launch.py"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+  )
 
   #### DIAGNOSTICS TESTS ####
   ament_add_gtest_executable(test_filter_base_diagnostics_timestamps
@@ -321,6 +335,7 @@ if(BUILD_TESTING)
   install(
     TARGETS
     filter_base-test
+    test_filter_lifecycle
     test_filter_base_diagnostics_timestamps
     test_ekf
     test_ekf_node_interfaces
