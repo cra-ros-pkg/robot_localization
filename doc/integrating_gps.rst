@@ -39,17 +39,17 @@ These data can be obtained in three different ways:
  * A `sensor_msgs/Imu <http://docs.ros.org/api/sensor_msgs/html/msg/Imu.html>`_ message with an absolute (earth-referenced) heading.
  * A `nav_msgs/Odometry <http://docs.ros.org/api/nav_msgs/html/msg/Odometry.html>`_ message that contains the robot's current position estimate in the frame specified by its start location (typically the output of a ``robot_localization`` state estimation node).
 
-2. The datum (global frame origin) can be specified via the ``datum`` parameter.
+2. To set the datum (global frame origin) in a ROS 2 parameter file, set ``wait_for_datum`` to *true* and provide the ``datum`` parameter.
 
- .. note:: In order to use this mode, the ``wait_for_datum`` parameter must be set to *true*.
+   .. code-block:: yaml
 
- The ``datum`` parameter takes this form:
+      navsat_transform_node:
+        ros__parameters:
+          wait_for_datum: true
+          datum: [55.944904, -3.186693, 0.0]
 
- .. code-block:: xml
-
-  <rosparam param="datum">[55.944904, -3.186693, 0.0, map, base_link]</rosparam>
-
- The parameter order is ``latitude`` in decimal degrees, ``longitude`` in decimal degrees, ``heading`` in radians) the ``frame_id`` of your robot's world frame (i.e., the value of the ``world_frame`` parameter in a ``robot_localization`` state estimation node), and the ``frame_id`` of your robot's body frame (i.e., the value of the ``base_link_frame`` parameter in a ``robot_localization`` state estimation node). When this mode is used, the robot assumes that your robot's world frame origin is at the specified latitude and longitude and with a heading of :math:`0` (east).
+   The ``datum`` array contains latitude and longitude in decimal degrees, followed by heading in radians. A heading of zero points east.
+   ``navsat_transform_node`` reads the world and base frame IDs from the odometry message's ``header.frame_id`` and ``child_frame_id``, respectively.
 
 3. The datum can be set manually via the ``set_datum`` service and using the `robot_localization/SetDatum <http://docs.ros.org/api/robot_localization/html/srv/SetDatum.html>`_ service message.
 
