@@ -48,10 +48,8 @@ If *true*, ``navsat_transform_node`` will not get its heading from the IMU data,
 
 ~wait_for_datum
 ^^^^^^^^^^^^^^^
-If *true*, ``navsat_transform_node`` will wait to get a datum from either:
-
-* The ``datum`` parameter
-* The ``set_datum`` service
+If *true*, ``navsat_transform_node`` uses a manually specified datum.
+Set the ``datum`` parameter or call the ``datum`` service (``robot_localization/srv/SetDatum``).
 
 ~broadcast_cartesian_transform_as_parent_frame
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -76,7 +74,9 @@ If *true*, ``navsat_transform_node`` will broadcast transforms that link the ear
 
 Subscribed Topics
 =================
-* ``imu/data`` A `sensor_msgs/Imu <http://docs.ros.org/api/sensor_msgs/html/msg/Imu.html>`_ message with orientation data
+* ``imu`` A `sensor_msgs/Imu <http://docs.ros.org/api/sensor_msgs/html/msg/Imu.html>`_ message with orientation data.
+  The node subscribes to this topic at startup only when both ``use_odometry_yaw`` and ``wait_for_datum`` are *false*.
+  The ``dual_ekf_navsat_example.launch.py`` example remaps ``imu`` to ``imu/data``.
 
 * ``odometry/filtered`` A `nav_msgs/Odometry <http://docs.ros.org/api/nav_msgs/html/msg/Odometry.html>`_ message of your robot's current position. This is needed in the event that your first GPS reading comes after your robot has attained some non-zero pose.
 
