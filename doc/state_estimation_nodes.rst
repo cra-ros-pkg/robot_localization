@@ -233,7 +233,7 @@ If your robot cannot instantaneously reach its acceleration limit, the permitted
 
 .. code-block:: xml
 
- <rosparam param="acceleration_limits">[0.8, 0.0, 0.0,
+ <rosparam param="acceleration_gains">[0.8, 0.0, 0.0,
                                         0.0, 0.0, 0.9]</rosparam>
 
 ~deceleration_gains
